@@ -1,66 +1,76 @@
-# restore-ssh-key
+# Put your SSH key back on the K1 Max
 
-Puts your PC's SSH public key back on a rooted Creality K1 Max after a firmware
-update wipes root's home folder (`/root`), so you can log in with the key again.
-
-Run it on the PC, not the printer. It uses the key of whichever PC and user runs
-it. No key is stored in the script.
+A firmware update wipes your SSH key from the printer. This puts it back, so you
+can log in without typing the password. Run it on your PC, not the printer.
 
 > **AI disclosure:** the script and this README were written with the help of AI
 > (Anthropic's Claude). Review before running.
 
-**Status:** tested with dummy keys against a stand-in folder. Not yet run
-against a real printer.
+**Status:** tested with dummy keys only. Not yet run against a real printer.
 
-## Requirements
+## Put the key back
 
-- Python 3 and the OpenSSH client (`ssh`) on the PC. No Python packages needed.
-- A rooted printer with SSH on, and its root password.
-- An ECDSA key pair on the PC. To make one:
+You need Python 3 on the PC, and SSH turned on at the printer.
 
-  ```
-  ssh-keygen -t ecdsa -b 256 -f ~/.ssh/id_ecdsa_k1
-  ```
+1. Open a terminal in this folder.
+2. Run:
 
-  In Windows `cmd`, use `%USERPROFILE%\.ssh\id_ecdsa_k1` as the path.
+   ```
+   python restore_ssh_key.py
+   ```
 
-## Use
+3. Type the printer's root password when asked.
+4. Look for `added:` or `already present:`, then `done:`.
+5. Run the `ssh -i ...` command it prints. You should get in without the root
+   password.
+
+Each PC has its own key, so do this on every PC you use.
+
+## Make a key (only if the PC doesn't have one)
+
+1. In PowerShell:
+
+   ```powershell
+   ssh-keygen -t ecdsa -b 256 -f "$HOME\.ssh\id_ecdsa_k1"
+   ```
+
+   On Linux or Mac:
+
+   ```sh
+   ssh-keygen -t ecdsa -b 256 -f ~/.ssh/id_ecdsa_k1
+   ```
+
+2. Follow the steps above to put it on the printer.
+
+## Use a different printer address
+
+The script looks for a printer called `k1-max`. To use an IP address instead,
+swap in your printer's:
 
 ```
-python restore_ssh_key.py [host] [--key FILE.pub]
+python restore_ssh_key.py 192.168.1.50
 ```
 
-| Option | Default | What it does |
-|---|---|---|
-| `host` | `k1-max` | Printer's hostname or IP address |
-| `--key` | `~/.ssh/id_ecdsa_k1.pub`, then `~/.ssh/id_ecdsa.pub` | Public key file to send |
+## Use a different key
 
-`ssh` asks for the root password. Afterwards the script prints the command for
-logging in with the key.
+Give it the `.pub` file. It has to be an ECDSA key:
 
-## What it does
+```
+python restore_ssh_key.py --key path/to/key.pub
+```
 
-1. Finds the public key and checks that it is a single ECDSA public key. A
-   private key or another key type is refused.
-2. Connects once as `root` and sends a short shell script over SSH. No file is
-   copied to the printer.
-3. On the printer, adds the key to root's `~/.ssh/authorized_keys` if it isn't
-   there already. Other keys are kept.
-4. Removes group/world write from root's home, and sets `~/.ssh` to 700 and
-   `authorized_keys` to 600.
+## If it breaks
 
-On success it prints `added:` or `already present:` with the key's label, then
-`done:` with the file path.
+| Problem | What to do |
+|---|---|
+| "Host key has changed" / "REMOTE HOST IDENTIFICATION HAS CHANGED" | Normal after a firmware update. Run `ssh-keygen -R k1-max` (or the IP address you use), then run the script again. |
+| "Could not resolve hostname" | Use the printer's IP address, as above. |
+| "Connection refused" or "timed out" | Check the printer is on, on the same network, and has SSH turned on. The update may have turned it off or removed root. |
+| "Permission denied" | Wrong root password. The update may have reset it. |
+| "No ECDSA public key found" | [Make a key](#make-a-key-only-if-the-pc-doesnt-have-one). |
+| "is not an ECDSA public key" | Wrong file or key type. Use the `.pub` file, and make an ECDSA key if yours is another type. |
+| Still asks for the root password afterwards | Log in with the exact `ssh -i ...` command the script printed. If it still asks, run the script again. |
 
-## Gotchas
+---
 
-- **ECDSA only.** The K1's SSH server is dropbear 2019.78. ed25519 keys and
-  SHA-2 RSA signatures only arrived in
-  [dropbear 2020.79](https://github.com/mkj/dropbear/blob/master/CHANGES), and
-  current OpenSSH clients refuse the older SHA-1 RSA signatures by default.
-- **Permissions matter.** dropbear ignores keys if root's home, `~/.ssh` or
-  `authorized_keys` is group or world writable.
-- **"Host key has changed" warning.** If the update regenerated the printer's
-  host key, remove the old entry with `ssh-keygen -R k1-max` (or the IP address
-  you use), then run the script again.
-- **Each PC needs its own run.** Running it adds only that PC's key.
+How it works and why it's ECDSA only: [SPECS.md](SPECS.md)
